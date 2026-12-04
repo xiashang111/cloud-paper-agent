@@ -4,7 +4,7 @@
 
 在线体验：<https://puny-sole-d8grjs79ka02089ab-1531384882.tcloudbaseapp.com/paper-assistant>
 
-简历版项目描述见 [RESUME.md](./RESUME.md)。
+
 
 ---
 
