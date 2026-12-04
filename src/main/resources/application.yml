@@ -1,0 +1,122 @@
+spring:
+  application:
+    name: yu-ai-agent
+  profiles:
+    active: local
+# 临时注释掉，便于大家开发调试和部署（实际填写 PgVector 数据库信息）
+#  datasource:
+#    url: xxx
+#    username: root
+#    password: 123456
+  ai:
+    dashscope:
+      # 需要替换为你自己的 key
+      api-key: your-api-key
+      chat:
+        options:
+          model: qwen-plus
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: gemma3:1b
+# 临时注释掉，便于大家开发调试和部署（实际需要启动 MCP 服务）
+#    mcp:
+#      client:
+#        sse:
+#          connections:
+#            server1:
+#              url: http://localhost:8127
+#        stdio:
+#          servers-configuration: classpath:mcp-servers.json
+# 临时注释掉，便于大家开发调试和部署（实际需要启动 PgVector 数据库）
+#    vectorstore:
+#      pgvector:
+#        index-type: HNSW
+#        dimensions: 1536
+#        distance-type: COSINE_DISTANCE
+#        max-document-batch-size: 10000 # Optional: Maximum number of documents per batch
+server:
+  port: 8123
+  servlet:
+    context-path: /api
+# springdoc-openapi config
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  group-configs:
+    - group: 'default'
+      paths-to-match: '/**'
+      packages-to-scan: com.yupi.yuaiagent.controller
+# knife4j config
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+# searchAPI
+search-api:
+  # 需要替换为你自己的 key
+  api-key: 你的 API Key
+# ===== 应用清单（配置驱动） =====
+# 每个 AI 应用由一份 AppProfile 声明：id / 显示名 / 提示词 / 工具集 / 会话记忆 / 输出策略。
+# 装配见 config/AppProfileConfig，运行时清单见 GET /api/ai/app/profiles。
+# id 同时是 chat_messages.app 的隔离键，不同应用的多轮记忆互不干扰。
+app:
+  paper:
+    id: paper
+    display-name: AI 论文写作助手
+    max-messages: 20
+    citation-audit: true      # SSE 回答末尾追加引用核验块
+
+# 论文发现工具（discoverPapers）：直连公开学术库 HTTP API，无 MCP、无额外进程、无需注册账号。
+# 两个数据源都免费且匿名可用；所有项都有默认值，整段删掉也能跑。
+paper:
+  library:
+    # 文献检索相似度下限。用户常以中文提问、库内摘要多为英文，text-embedding-v2
+    # 跨语言绝对分数偏低，故取 0.10（远低于恋爱语料同语言标定的 0.40）。
+    # 换 embedding 模型后必须用真实 query 重新标定：看日志 [paper-library] top1。
+    similarity-threshold: 0.10
+    # PDF 全文页块检索阈值，与摘要层分开配置：页块是原文片段、噪声更高，
+    # 若实测误检偏多可单独上调，不影响按模块找论文那一层。
+    page-similarity-threshold: 0.10
+  # 文献库管理接口的写操作鉴权 token（云端用 PAPER_ADMIN_TOKEN 环境变量注入）。
+  # 留空时 /ai/paper_app/library/import 会直接返回 403，避免公网裸奔。
+  admin-token: ${PAPER_ADMIN_TOKEN:}
+  discovery:
+    # 主源 OpenAlex，备源 Crossref；主源无结果或失败时才请求备源。
+    openalex-base-url: https://api.openalex.org
+    crossref-base-url: https://api.crossref.org
+    # 建议填写自己的邮箱，进入 OpenAlex/Crossref 的 polite pool，限流更宽松。
+    # 留空则用匿名池（共享出口 IP 下容易 429，工具会自动降级，不会中断对话）。
+    contact: ${PAPER_CONTACT:}
+    # 可选：OpenAlex 免费 API Key，配置后不受匿名搜索限流影响。
+    openalex-api-key: ${OPENALEX_API_KEY:}
+    # 单次请求超时（秒），连接超时取 2~5 秒；仅瞬时故障重试一次。
+    timeout-seconds: 6
+    # 默认返回条数，工具调用方可传 1-10 覆盖。
+    max-results: 5
+
+# ===== Zotero Web API v3 增量同步（一次配置免维护） =====
+# 只读凭证获取：https://www.zotero.org/settings/keys → 「Create new private key」
+# 只勾选 Allow library access（只读），不要给写入权限；userID 在同一页顶部 "Your userID"。
+# 前提：Zotero 客户端已开启同步到 zotero.org；Web API 看不到只存在本地的条目。
+# 边界：PDF 附件全文需要 Zotero Storage 订阅，页块仍由 scripts/extract_pdf_pages.py 离线导入。
+zotero:
+  sync:
+    enabled: ${ZOTERO_SYNC_ENABLED:true}
+    user-id: ${ZOTERO_USER_ID:}
+    api-key: ${ZOTERO_API_KEY:}
+    base-url: https://api.zotero.org
+    timeout-seconds: 8
+    page-size: 100
+    max-pages: 50               # 单轮最多 5000 条变更，防止异常分页打满容器
+    # 容器存活时每 6 小时自动拉一次增量；CloudRun 缩容到 0 时可用外部定时触发 /library/zotero/sync
+    interval-ms: 21600000
+    initial-delay-ms: 120000
+# 修改日志级别，查看 Spring AI 更多调用细节
+logging:
+  level:
+    org.springframework.ai: DEBUG

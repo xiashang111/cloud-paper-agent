@@ -1,0 +1,55 @@
+# 对话模型：阿里云百炼 qwen-plus（Spring AI Alibaba 原生 DashScope 协议）
+# 文档向量化：阿里云百炼 text-embedding-v2（固定 1536 维，原生协议）
+# 知识库：CloudBase PostgreSQL，通过 HTTP 通道读写（与模型供应商解耦）
+#
+# 两把 Key 放在项目根目录的 .env（已被 .gitignore 忽略，绝不提交）：
+#   DASHSCOPE_API_KEY   百炼控制台 → API Key 管理；同时供 chat 与 embedding
+#   CLOUDBASE_API_KEY   云开发控制台 → 环境 → API Key；仅用于 RDB HTTP 通道
+# 模板见 .env.example。云端用 tcb cloudrun deploy --env-params 注入，不要上传 .env。
+#
+# Spring Boot 默认不读 .env，下面的 spring.config.import 让它原生加载
+# （已用 server.port=9999 对照实验验证）。file:./.env 相对工作目录，须在项目根运行。
+#
+# 本地运行：
+#   export JAVA_HOME="/c/Program Files/Java/jdk-21.0.12.1"
+#   java -jar target/yu-ai-agent-0.0.1-SNAPSHOT.jar --spring.profiles.active=cloudbase
+
+spring:
+  config:
+    import: optional:file:./.env[.properties]
+  ai:
+    model:
+      # 关掉遵守 Spring AI 统一开关的其他 starter（主要是 ollama）。
+      # 百炼 starter 不识别该属性，会按自己的 enabled 开关正常注册
+      # DashScopeChatModel / DashScopeEmbeddingModel。
+      chat: openai
+      embedding: openai
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY}
+      chat:
+        options:
+          model: qwen-plus
+      embedding:
+        options:
+          # text-embedding-v2 固定输出 1536 维，与 public.vector_store 的
+          # vector(1536) 列及 HNSW 索引一致。原生 DashScope 协议不支持指定
+          # dimensions，请勿改填 v3/v4/qwen3.7（维度会变，需改表重建向量）。
+          model: text-embedding-v2
+
+# ===== RAG 知识库：CloudBase HTTP 通道 =====
+# 个人版共享集群不提供 TCP/JDBC 直连，改用 /v1/rdb/rest 写入 + /v1/rdb/exec-pgsql 检索。
+# 表 public.vector_store、HNSW 索引与只读角色授权已由 tcb db execute 一次性建好。
+cloudbase:
+  # ===== 自动增强 RAG 的相关性阈值 =====
+  # 统一对话入口每次请求都会检索知识库，只有相似度 >= 该值的文档才会注入 prompt。
+  # 按 text-embedding-v2 对 15 条文档实测：相关问题 top1 0.566~0.665、
+  # 无关问题 top1 0.046~0.171，取 0.40（比 qwen3.7 时期的 0.45 略低，
+  # 以便保留相似度 0.43 左右的相关文档，同时远离无关问题的 0.171）。
+  # 再次更换 embedding 模型后必须重新标定。
+  rag:
+    similarity-threshold: 0.40
+  rdb:
+    base-url: https://puny-sole-d8grjs79ka02089ab.api.tcloudbasegateway.com/v1/rdb
+    api-key: ${CLOUDBASE_API_KEY}
+    # 首次启动且表为空时，把 classpath:document/*.md 灌入向量库（调用百炼 embedding）
+    seed-on-startup: true

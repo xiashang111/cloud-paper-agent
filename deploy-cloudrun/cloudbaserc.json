@@ -1,0 +1,7 @@
+{
+  "envId": "puny-sole-d8grjs79ka02089ab",
+  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
+  "cloudrun": {
+    "name": "yu-ai-agent"
+  }
+}

@@ -1,0 +1,57 @@
+### CUSTOM ###
+application-local.yml
+tmp
+
+### ENV / SECRETS ###
+.env
+.env.*
+!.env.example
+
+### DEPLOY ARTIFACTS ###
+deploy-cloudrun/*.jar
+yu-ai-agent-frontend/dist/
+yu-ai-agent-frontend/node_modules/
+
+### LOCAL DEPLOY TEMP (可能含明文密钥，绝不提交) ###
+.envparams.tmp
+.deploy_result*.tmp
+.hosting_result*.tmp
+.cloudrun_detail.tmp
+deploy-cloudrun/.admin-token
+scripts/zotero_export.json
+# PDF 全文 ETL 产物：含论文全文片段，体积大且属个人文献，不入库
+scripts/pdf_pages_export.json
+
+HELP.md
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/

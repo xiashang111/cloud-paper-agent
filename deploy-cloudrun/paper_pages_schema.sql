@@ -1,0 +1,20 @@
+-- 单用户 PDF 全文切片 · 索引与可复现说明
+-- 环境：CloudBase 个人版 PostgreSQL（pgvector 0.8.2）
+--
+-- 页级全文块复用 public.vector_store，以 metadata.kind = 'paper_page' 区分：
+--   metadata = {kind, doi, title, page, chunk_index, year, venue, authors, modules, topics}
+--   content  = 该 PDF 物理页的原文片段
+--   幂等键   = lower(doi) + page + chunk_index（id 由该键确定性生成 UUID）
+-- 因此不需要新建表，也不需要新增授权；但数据量会从 ~80 行涨到 ~3500 行。
+--
+-- 为什么必须建 partial HNSW 索引：
+--   全表 spring_ai_vector_index 会把 3400+ 页块和 68 条摘要放在同一个图里，
+--   HNSW 是 post-filter，摘要检索时 ef_search 候选可能被页块占满，过滤后命中骤降。
+--   按 kind 各建一个 partial HNSW 索引，让两类查询各自在自己的图里做 ANN。
+--
+-- 关于模块过滤：metadata 列的类型是 json（不是 jsonb），没有默认 GIN operator class，
+-- 因此不建 GIN 索引。模块条件 (metadata::jsonb->'modules') ? $n 在 partial HNSW
+-- 已把候选限定为同一 kind 后只是顺序过滤，几千行规模下成本可忽略。
+--
+-- 执行（逐条，避免多语句 + 行注释被压成一行后吞掉后续 SQL）：
+--   while IFS= read -r s; do tcb db execute -e <env> --json --sql "$s"; done < paper_pages_schema_statements.sql
